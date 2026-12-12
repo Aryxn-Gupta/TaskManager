@@ -1,146 +1,34 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Task Manager</title>
-  <style>
-    *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI';}
-
-    body{
-      height:100vh;
-      display:flex;
-      justify-content:center;
-      align-items:center;
-      background:linear-gradient(135deg,#667eea,#764ba2);
-    }
-
-    .container{
-      width:380px;
-      background:rgba(255,255,255,0.15);
-      backdrop-filter:blur(15px);
-      border-radius:20px;
-      padding:40px;
-      box-shadow:0 20px 40px rgba(0,0,0,0.2);
-      color:white;
-    }
-
-    h2{
-      text-align:center;
-      margin-bottom:25px;
-      font-weight:600;
-    }
-
-    input{
-      width:100%;
-      padding:12px;
-      margin:10px 0;
-      border:none;
-      border-radius:10px;
-      outline:none;
-      font-size:14px;
-    }
-
-    button{
-      width:100%;
-      padding:12px;
-      margin-top:15px;
-      border:none;
-      border-radius:10px;
-      background:white;
-      color:#667eea;
-      font-weight:600;
-      cursor:pointer;
-      transition:0.3s;
-    }
-
-    button:hover{
-      background:#eee;
-    }
-
-    .switch{
-      text-align:center;
-      margin-top:20px;
-      font-size:14px;
-      cursor:pointer;
-      opacity:0.8;
-    }
-
-    .hidden{display:none;}
-  </style>
+  <link rel="stylesheet" href="assets/css/auth.css">
 </head>
 <body>
 
-<div class="container">
-  <h2 id="title">Login</h2>
+  <div class="container">
+    <h2 id="title">Login</h2>
 
-  <div id="loginBox">
-    <input id="email" placeholder="Email">
-    <input id="password" type="password" placeholder="Password">
-    <button onclick="login()">Login</button>
+    <div id="loginBox">
+      <input id="email" type="email" placeholder="Email">
+      <input id="password" type="password" placeholder="Password">
+      <button onclick="login()">Login</button>
+    </div>
+
+    <div id="registerBox" class="hidden">
+      <input id="rname" type="text" placeholder="Name">
+      <input id="remail" type="email" placeholder="Email">
+      <input id="rpass" type="password" placeholder="Password">
+      <button onclick="register()">Register</button>
+    </div>
+
+    <div class="switch" onclick="toggleForm()">
+      <span id="switchText">Don't have account? Register</span>
+    </div>
   </div>
 
-  <div id="registerBox" class="hidden">
-    <input id="rname" placeholder="Name">
-    <input id="remail" placeholder="Email">
-    <input id="rpass" type="password" placeholder="Password">
-    <button onclick="register()">Register</button>
-  </div>
-
-  <div class="switch" onclick="toggleForm()">
-    <span id="switchText">Don't have account? Register</span>
-  </div>
-</div>
-
-<script>
-const API="http://localhost:5000/api/auth";
-
-function toggleForm(){
-  loginBox.classList.toggle("hidden");
-  registerBox.classList.toggle("hidden");
-
-  if(title.innerText==="Login"){
-    title.innerText="Register";
-    switchText.innerText="Already have account? Login";
-  }else{
-    title.innerText="Login";
-    switchText.innerText="Don't have account? Register";
-  }
-}
-
-async function register(){
-  const res=await fetch(API+"/register",{
-    method:"POST",
-    headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({
-      name:rname.value,
-      email:remail.value,
-      password:rpass.value
-    })
-  });
-
-  const data=await res.json();
-  alert(data.message || "Registered");
-}
-
-async function login(){
-  const res=await fetch(API+"/login",{
-    method:"POST",
-    headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({
-      email:email.value,
-      password:password.value
-    })
-  });
-
-  const data=await res.json();
-
-  if(data.token){
-    localStorage.setItem("token",data.token);
-    window.location="dashboard.html";
-  }else{
-    alert("Login Failed");
-  }
-}
-</script>
-
+  <script type="module" src="assets/js/auth.js"></script>
 </body>
 </html>

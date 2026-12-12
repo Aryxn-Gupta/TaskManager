@@ -1,5 +1,18 @@
-node_modules
-# Keep environment variables out of version control
-.env
+# Dependencies
+node_modules/
+backend/node_modules/
 
-/generated/prisma
+# Environment variables (never commit real secrets)
+.env
+backend/.env
+*.env.local
+
+# Prisma generated client
+generated/prisma/
+backend/generated/prisma/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
