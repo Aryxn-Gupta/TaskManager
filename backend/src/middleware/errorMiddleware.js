@@ -11,16 +11,15 @@ export function notFoundHandler(req, res) {
  * Centralized Express error-handling middleware.
  */
 export function errorHandler(err, req, res, _next) {
-  const statusCode = err.statusCode || 500;
-
-  if (statusCode >= 500) {
-    console.error(`[ERROR] ${req.method} ${req.originalUrl}:`, err);
+  if (
+    err instanceof SyntaxError &&
+    (err.status === 400 || err.statusCode === 400) &&
+    "body" in err
+  ) {
+    return res.status(400).json({ message: "Invalid JSON body" });
   }
 
-  res.status(statusCode).json({
-    message:
-      statusCode >= 500 && process.env.NODE_ENV === "production"
-        ? "Internal server error"
-        : err.message || "Server error"
-  });
+  console.error(`[ERROR] ${req.method} ${req.originalUrl}:`, err);
+
+  return res.status(500).json({ message: "Server error" });
 }

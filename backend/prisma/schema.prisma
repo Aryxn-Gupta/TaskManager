@@ -16,6 +16,7 @@ model User {
 
   assignedTasks   Task[]   @relation("AssignedTasks")
   completedTasks  Task[]   @relation("CompletedTasks")
+  createdTasks    Task[]   @relation("CreatedTasks")
 }
 
 model Task {
@@ -32,9 +33,11 @@ model Task {
 
   assignedToId  Int?
   completedById Int?
+  createdById   Int?
 
   assignedTo    User? @relation("AssignedTasks", fields: [assignedToId], references: [id])
   completedBy   User? @relation("CompletedTasks", fields: [completedById], references: [id])
+  createdBy     User? @relation("CreatedTasks", fields: [createdById], references: [id])
 
   createdAt     DateTime @default(now())
 }

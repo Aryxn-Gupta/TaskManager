@@ -24,10 +24,10 @@ export const register = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid email format" });
     }
 
-    if (password.length < 4) {
+    if (password.length < 8) {
       return res
         .status(400)
-        .json({ message: "Password must be at least 4 characters long" });
+        .json({ message: "Password must be at least 8 characters long" });
     }
 
     const existing = await prisma.user.findUnique({
@@ -92,7 +92,7 @@ export const login = async (req, res, next) => {
 /**
  * Returns public user identifiers and names for task assignment.
  */
-export const getUsers = async (_req, res, next) => {
+export const listUsers = async (_req, res, next) => {
   try {
     const users = await prisma.user.findMany({
       select: { id: true, name: true },
@@ -104,3 +104,5 @@ export const getUsers = async (_req, res, next) => {
     return next(err);
   }
 };
+
+export const getUsers = listUsers;

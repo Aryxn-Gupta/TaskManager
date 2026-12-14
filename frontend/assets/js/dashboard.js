@@ -45,6 +45,12 @@ async function loadTasks(page = 1) {
       return;
     }
 
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(err.message || "Failed to load tasks");
+      return;
+    }
+
     const data = await res.json();
     const tasks = data.tasks || [];
     const taskList = document.getElementById("taskList");
@@ -74,9 +80,11 @@ async function loadTasks(page = 1) {
               ? `<button onclick="completeTask(${taskId})">Complete</button>`
               : ""
           }
-          <button onclick="deleteTask(${taskId})" class="btn-danger">
-            Delete
-          </button>
+          ${
+            t.isOwner
+              ? `<button onclick="deleteTask(${taskId})" class="btn-danger">Delete</button>`
+              : ""
+          }
         </div>
       `;
     });
@@ -128,6 +136,12 @@ function resetFilters() {
 
 async function addTask() {
   const titleEl = document.getElementById("title");
+  const title = titleEl.value.trim();
+  if (!title) {
+    alert("Task name is required");
+    return;
+  }
+
   const descEl = document.getElementById("description");
   const typeEl = document.getElementById("type");
   const priorityEl = document.getElementById("priority");
@@ -139,7 +153,7 @@ async function addTask() {
     method: "POST",
     headers: getAuthHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({
-      title: titleEl.value,
+      title,
       description: descEl.value,
       type: typeEl.value,
       priority: priorityEl.value,
@@ -179,6 +193,12 @@ async function completeTask(id) {
     return;
   }
 
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    alert(err.message || "Failed to complete task");
+    return;
+  }
+
   loadTasks(currentPage);
 }
 
@@ -192,6 +212,12 @@ async function deleteTask(id) {
 
   if (res.status === 401) {
     logout();
+    return;
+  }
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    alert(err.message || "Failed to delete task");
     return;
   }
 

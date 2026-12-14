@@ -14,6 +14,19 @@ const userPublicSelect = {
   name: true
 };
 
+const taskInclude = {
+  assignedTo: { select: userPublicSelect },
+  completedBy: { select: userPublicSelect },
+  createdBy: { select: userPublicSelect }
+};
+
+function withIsOwner(task, userId) {
+  return {
+    ...task,
+    isOwner: task.createdById === userId
+  };
+}
+
 /**
  * Creates a new task with validated fields and optional user assignment.
  */
@@ -24,9 +37,9 @@ export const createTask = async (req, res, next) => {
     const type = sanitizeString(req.body?.type);
     const priority = sanitizeString(req.body?.priority);
 
-    if (!title || !description || !type || !priority) {
+    if (!title || !type || !priority) {
       return res.status(400).json({
-        message: "Title, description, type, and priority are required"
+        message: "Title, type, and priority are required"
       });
     }
 
@@ -64,6 +77,14 @@ export const createTask = async (req, res, next) => {
       if (!assignedToId) {
         return res.status(400).json({ message: "Invalid assignedToId" });
       }
+
+      const assignee = await prisma.user.findUnique({
+        where: { id: assignedToId },
+        select: { id: true }
+      });
+      if (!assignee) {
+        return res.status(400).json({ message: "Assigned user does not exist" });
+      }
     }
 
     const task = await prisma.task.create({
@@ -74,15 +95,13 @@ export const createTask = async (req, res, next) => {
         priority,
         startDate,
         endDate,
-        assignedToId
+        assignedToId,
+        createdById: req.user.id
       },
-      include: {
-        assignedTo: { select: userPublicSelect },
-        completedBy: { select: userPublicSelect }
-      }
+      include: taskInclude
     });
 
-    return res.status(201).json(task);
+    return res.status(201).json(withIsOwner(task, req.user.id));
   } catch (err) {
     if (err.code === "P2003") {
       return res.status(400).json({ message: "Assigned user does not exist" });
@@ -92,7 +111,8 @@ export const createTask = async (req, res, next) => {
 };
 
 /**
- * Lists tasks with filtering, search, sorting, and pagination.
+ * Lists tasks visible to the authenticated user (created by or assigned to them)
+ * with filtering, search, sorting, and pagination.
  */
 export const getTasks = async (req, res, next) => {
   try {
@@ -109,35 +129,44 @@ export const getTasks = async (req, res, next) => {
       order = "desc"
     } = req.query;
 
-    const filters = {};
+    const andFilters = [
+      {
+        OR: [
+          { createdById: req.user.id },
+          { assignedToId: req.user.id }
+        ]
+      }
+    ];
 
     if (status) {
       if (!ALLOWED_TASK_STATUSES.includes(status)) {
         return res.status(400).json({ message: "Invalid status filter" });
       }
-      filters.status = status;
+      andFilters.push({ status });
     }
 
     if (priority) {
       if (!ALLOWED_TASK_PRIORITIES.includes(priority)) {
         return res.status(400).json({ message: "Invalid priority filter" });
       }
-      filters.priority = priority;
+      andFilters.push({ priority });
     }
 
     if (type) {
       if (!ALLOWED_TASK_TYPES.includes(type)) {
         return res.status(400).json({ message: "Invalid type filter" });
       }
-      filters.type = type;
+      andFilters.push({ type });
     }
 
     const trimmedSearch = sanitizeString(search);
     if (trimmedSearch) {
-      filters.OR = [
-        { title: { contains: trimmedSearch, mode: "insensitive" } },
-        { description: { contains: trimmedSearch, mode: "insensitive" } }
-      ];
+      andFilters.push({
+        OR: [
+          { title: { contains: trimmedSearch, mode: "insensitive" } },
+          { description: { contains: trimmedSearch, mode: "insensitive" } }
+        ]
+      });
     }
 
     const parsedStart = parseOptionalDate(startDate);
@@ -149,14 +178,17 @@ export const getTasks = async (req, res, next) => {
     }
 
     if (parsedStart || parsedEnd) {
-      filters.startDate = {};
-      if (parsedStart) filters.startDate.gte = parsedStart;
-      if (parsedEnd) filters.startDate.lte = parsedEnd;
+      const startDateRange = {};
+      if (parsedStart) startDateRange.gte = parsedStart;
+      if (parsedEnd) startDateRange.lte = parsedEnd;
+      andFilters.push({ startDate: startDateRange });
     }
+
+    const where = { AND: andFilters };
 
     const pageNum = parsePositiveInt(page) || 1;
     const rawLimit = parsePositiveInt(limit) || 5;
-    const limitNum = Math.min(rawLimit, 100);
+    const limitNum = Math.min(rawLimit, 50);
 
     const sortField = ALLOWED_SORT_FIELDS.includes(sortBy)
       ? sortBy
@@ -165,25 +197,20 @@ export const getTasks = async (req, res, next) => {
 
     const [tasks, total] = await Promise.all([
       prisma.task.findMany({
-        where: filters,
-        include: {
-          assignedTo: { select: userPublicSelect },
-          completedBy: { select: userPublicSelect }
-        },
+        where,
+        include: taskInclude,
         skip: (pageNum - 1) * limitNum,
         take: limitNum,
-        orderBy: {
-          [sortField]: sortOrder
-        }
+        orderBy: [{ [sortField]: sortOrder }, { id: "desc" }]
       }),
-      prisma.task.count({ where: filters })
+      prisma.task.count({ where })
     ]);
 
     return res.json({
       total,
       page: pageNum,
       totalPages: Math.ceil(total / limitNum),
-      tasks
+      tasks: tasks.map((t) => withIsOwner(t, req.user.id))
     });
   } catch (err) {
     return next(err);
@@ -191,7 +218,8 @@ export const getTasks = async (req, res, next) => {
 };
 
 /**
- * Marks a task as Completed and records completion metadata.
+ * Marks a task as Completed if the user is the creator or assignee.
+ * Returns the task unchanged if it is already Completed.
  */
 export const completeTask = async (req, res, next) => {
   try {
@@ -200,30 +228,46 @@ export const completeTask = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid task ID" });
     }
 
-    const task = await prisma.task.update({
+    const existing = await prisma.task.findUnique({
+      where: { id },
+      include: taskInclude
+    });
+
+    if (!existing) {
+      return res.status(404).json({ message: "Task not found" });
+    }
+
+    if (
+      existing.createdById !== req.user.id &&
+      existing.assignedToId !== req.user.id
+    ) {
+      return res
+        .status(403)
+        .json({ message: "Not authorized to complete this task" });
+    }
+
+    if (existing.status === "Completed") {
+      return res.json(withIsOwner(existing, req.user.id));
+    }
+
+    const updated = await prisma.task.update({
       where: { id },
       data: {
         status: "Completed",
         completedAt: new Date(),
         completedById: req.user.id
       },
-      include: {
-        assignedTo: { select: userPublicSelect },
-        completedBy: { select: userPublicSelect }
-      }
+      include: taskInclude
     });
 
-    return res.json(task);
+    return res.json(withIsOwner(updated, req.user.id));
   } catch (err) {
-    if (err.code === "P2025") {
-      return res.status(404).json({ message: "Task not found" });
-    }
     return next(err);
   }
 };
 
 /**
- * Deletes a task by ID.
+ * Deletes a task by ID. Only the task creator may delete it.
  */
 export const deleteTask = async (req, res, next) => {
   try {
@@ -232,15 +276,27 @@ export const deleteTask = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid task ID" });
     }
 
+    const existing = await prisma.task.findUnique({
+      where: { id },
+      select: { id: true, createdById: true }
+    });
+
+    if (!existing) {
+      return res.status(404).json({ message: "Task not found" });
+    }
+
+    if (existing.createdById !== req.user.id) {
+      return res
+        .status(403)
+        .json({ message: "Only the task creator can delete this task" });
+    }
+
     await prisma.task.delete({
       where: { id }
     });
 
     return res.json({ message: "Deleted" });
   } catch (err) {
-    if (err.code === "P2025") {
-      return res.status(404).json({ message: "Task not found" });
-    }
     return next(err);
   }
 };

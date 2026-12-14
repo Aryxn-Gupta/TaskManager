@@ -1,13 +1,17 @@
-import { env } from "./src/config/env.js";
-import { createApp } from "./src/app.js";
-import { startTaskStatusCron } from "./src/cron/taskStatusCron.js";
+import "dotenv/config";
+import app from "./src/app.js";
+import { startOverdueCron } from "./src/cron/taskStatusCron.js";
 
-const app = createApp();
-
-if (env.enableOverdueCron) {
-  startTaskStatusCron();
+if (!process.env.JWT_SECRET || !process.env.JWT_SECRET.trim()) {
+  console.error("Error: JWT_SECRET environment variable is required");
+  process.exit(1);
 }
 
-app.listen(env.port, () => {
-  console.log(`Server running on http://localhost:${env.port}`);
+const PORT = process.env.PORT || 5000;
+
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+  if (process.env.ENABLE_OVERDUE_CRON !== "false") {
+    startOverdueCron();
+  }
 });

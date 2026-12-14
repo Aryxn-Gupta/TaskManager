@@ -6,17 +6,18 @@ import { env } from "../config/env.js";
  */
 const authMiddleware = (req, res, next) => {
   const header = req.headers.authorization;
+  const parts = typeof header === "string" ? header.split(" ") : [];
 
-  if (!header || !header.startsWith("Bearer ")) {
+  if (parts.length !== 2 || parts[0] !== "Bearer" || !parts[1]) {
     return res
       .status(401)
       .json({ message: "No token or invalid authorization format" });
   }
 
-  const token = header.split(" ")[1];
+  const token = parts[1];
 
   try {
-    const decoded = jwt.verify(token, env.jwtSecret);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET || env.jwtSecret);
     req.user = decoded;
     return next();
   } catch {

@@ -220,16 +220,20 @@ cd backend
 # Syntax check all backend source files
 npm run lint
 
-# Run unit and API integration tests
+# Run unit and API integration tests (requires a separate *_test database in DATABASE_URL)
 npm test
 
 # Check Prisma migration status
 npm run prisma:status
 ```
 
-## 16. Docker Setup
+> **Important:** `tests/api.test.js` deletes all rows before each test and refuses to run unless the `DATABASE_URL` database name contains `"test"` (e.g. `taskmanager_test`).
 
-This project does not currently include a `Dockerfile` or `docker-compose.yml`; it runs directly with Node.js and PostgreSQL.
+## 16. Known Limits
+
+- Role-based access control (Admin vs. Member) is not implemented; visibility and permissions are scoped per task creator (`createdById`) and assignee (`assignedToId`).
+- Tasks do not currently support full field editing after creation (`PUT /api/tasks/:id` only marks completion).
+- No `Dockerfile` or `docker-compose.yml` is included; the app runs directly with Node.js and PostgreSQL.
 
 ## 17. Future Improvements
 
